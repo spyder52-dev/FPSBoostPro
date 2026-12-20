@@ -6,8 +6,10 @@ and safe OS-level performance optimizations WITHOUT EVER lowering in-game graphi
 
 from __future__ import annotations
 
+import ctypes
 import datetime
 import os
+import sys
 import threading
 from pathlib import Path
 from tkinter import filedialog, messagebox
@@ -98,6 +100,7 @@ class FPSBoostProApp(ctk.CTk):
         self.geometry("1240x800")
         self.minsize(1080, 700)
         self.configure(fg_color=BG_ROOT)
+        self._apply_window_icon()
 
         self.specs: SystemSpecs = detect_system_specs()
         self.tweaks: List[TweakItem] = get_all_tweaks()
@@ -125,6 +128,20 @@ class FPSBoostProApp(ctk.CTk):
 
         self._schedule_telemetry()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def _apply_window_icon(self) -> None:
+        """Apply custom glowing FPS Boost Pro icon to window titlebar and Windows 11 taskbar."""
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Spyder52Dev.FPSBoostPro.1")
+        except Exception:
+            pass
+        base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+        ico = base / "assets" / "fpsboostpro.ico"
+        if ico.exists():
+            try:
+                self.iconbitmap(str(ico))
+            except Exception:
+                pass
 
     # ============================================================
     # LAYOUT & NAVIGATION
