@@ -29,6 +29,12 @@ from core.cleaner import (
     optimize_ram_working_sets,
     scan_cleanable_space,
 )
+from core.fortnite_ultra import (
+    apply_fortnite_ultra_fps,
+    clear_fortnite_shader_cache,
+    inspect_fortnite_state,
+    restore_fortnite_original,
+)
 from core.games import (
     GameProfileStatus,
     get_minecraft_jvm_args,
@@ -151,10 +157,11 @@ class FPSBoostProApp(ctk.CTk):
 
         nav_items = [
             ("dashboard", "  Dashboard & Monitor"),
+            ("fortnite", "  FORTNITE ULTRA FPS"),
             ("processes", "  Processi & Servizi"),
             ("booster", "  Game Booster Live"),
             ("tweaks", "  Ottimizzazioni Windows"),
-            ("games", "  Giochi (GPU & Booster)"),
+            ("games", "  Altri Giochi (Intatti)"),
             ("cleaner", "  Pulizia PC & Cache"),
             ("backup", "  Sicurezza & Ripristino"),
         ]
@@ -217,6 +224,7 @@ class FPSBoostProApp(ctk.CTk):
         self.main_area.grid_columnconfigure(0, weight=1)
 
         self.pages["dashboard"] = self._build_dashboard_page()
+        self.pages["fortnite"] = self._build_fortnite_ultra_page()
         self.pages["processes"] = self._build_processes_page()
         self.pages["booster"] = self._build_booster_page()
         self.pages["tweaks"] = self._build_tweaks_page()
@@ -231,9 +239,9 @@ class FPSBoostProApp(ctk.CTk):
 
         for k, btn in self.nav_buttons.items():
             if k == page_key:
-                btn.configure(fg_color=BG_CARD_ALT, text_color=ACCENT_CYAN)
+                btn.configure(fg_color=BG_CARD_ALT, text_color=ACCENT_AMBER if k == "fortnite" else ACCENT_CYAN)
             else:
-                btn.configure(fg_color="transparent", text_color=TEXT_SECONDARY)
+                btn.configure(fg_color="transparent", text_color=ACCENT_AMBER if k == "fortnite" else TEXT_SECONDARY)
 
         if page_key == "backup":
             self._refresh_backup_info()
@@ -241,6 +249,8 @@ class FPSBoostProApp(ctk.CTk):
             self._refresh_tweak_states()
         elif page_key == "processes":
             self._refresh_processes_and_services()
+        elif page_key == "fortnite":
+            self._refresh_fortnite_state()
 
     def _handle_elevate(self) -> None:
         if relaunch_as_admin():
@@ -346,6 +356,18 @@ class FPSBoostProApp(ctk.CTk):
             text_color=TEXT_PRIMARY,
             font=ctk.CTkFont(size=13),
             command=self._run_ram_boost,
+        ).pack(side="left", padx=(0, 12))
+
+        ctk.CTkButton(
+            btn_row,
+            text="FORTNITE ULTRA FPS (2x-3x)",
+            height=46,
+            corner_radius=10,
+            fg_color=ACCENT_AMBER,
+            hover_color="#e09f00",
+            text_color="#0b0f17",
+            font=ctk.CTkFont(size=13, weight="bold"),
+            command=lambda: self._show_page("fortnite"),
         ).pack(side="left")
 
         # Live Telemetry Grid
@@ -439,6 +461,301 @@ class FPSBoostProApp(ctk.CTk):
         )
         sub_lbl.pack(anchor="w", padx=14, pady=(0, 12))
         return val_lbl, bar, sub_lbl
+
+    # ============================================================
+    # PAGE: FORTNITE ULTRA FPS (2x-3x FPS DEDICATED SECTION)
+    # ============================================================
+
+    def _build_fortnite_ultra_page(self) -> ctk.CTkFrame:
+        page = ctk.CTkScrollableFrame(self.main_area, fg_color=BG_ROOT)
+
+        hdr = ctk.CTkFrame(page, fg_color="transparent")
+        hdr.pack(fill="x", padx=26, pady=(22, 6))
+        ctk.CTkLabel(
+            hdr,
+            text="FORTNITE ULTRA FPS — Modalità 2x / 3x FPS",
+            font=ctk.CTkFont(size=24, weight="bold"),
+            text_color=ACCENT_AMBER,
+        ).pack(side="left")
+        ctk.CTkButton(
+            hdr,
+            text="Aggiorna Stato Fortnite",
+            height=36,
+            corner_radius=8,
+            fg_color=BG_CARD_ALT,
+            hover_color=BORDER_SUBTLE,
+            text_color=ACCENT_CYAN,
+            command=self._refresh_fortnite_state,
+        ).pack(side="right")
+
+        ctk.CTkLabel(
+            page,
+            text="Sezione estrema dedicata SOLO a Fortnite (gli altri giochi restano intatti). Passa da DX12 a Performance Mode (ES31), imposta Low Meshes, ottimizza Engine.ini, rimuove Motion Blur/Ombre/Fog, disattiva Ottimizzazioni Schermo Intero e pulisce la cache shader. 100% sicuro per EasyAntiCheat/BattlEye con backup automatico.",
+            font=ctk.CTkFont(size=12),
+            text_color=TEXT_SECONDARY,
+            wraplength=920,
+            justify="left",
+        ).pack(anchor="w", padx=26, pady=(0, 12))
+
+        # Live Current Fortnite Config Inspector
+        diag_card = ctk.CTkFrame(
+            page, fg_color=BG_CARD, corner_radius=14, border_width=1, border_color=BORDER_SUBTLE
+        )
+        diag_card.pack(fill="x", padx=26, pady=6)
+        ctk.CTkLabel(
+            diag_card,
+            text="Stato Attuale del Tuo Fortnite (Diagnosi Live)",
+            font=ctk.CTkFont(size=15, weight="bold"),
+            text_color=ACCENT_CYAN,
+        ).pack(anchor="w", padx=18, pady=(14, 6))
+        self.lbl_fn_state = ctk.CTkLabel(
+            diag_card,
+            text="Caricamento configurazione Fortnite...",
+            font=ctk.CTkFont(family="Consolas", size=12),
+            text_color=TEXT_PRIMARY,
+            justify="left",
+        )
+        self.lbl_fn_state.pack(anchor="w", padx=18, pady=(0, 14))
+
+        # Tier selector card
+        tier_card = ctk.CTkFrame(
+            page, fg_color=BG_CARD, corner_radius=14, border_width=1, border_color=BORDER_SUBTLE
+        )
+        tier_card.pack(fill="x", padx=26, pady=8)
+        ctk.CTkLabel(
+            tier_card,
+            text="1. Scegli il Livello di Boost FPS per Fortnite",
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color=TEXT_PRIMARY,
+        ).pack(anchor="w", padx=18, pady=(14, 8))
+
+        self.var_fn_tier = ctk.StringVar(value="turbo_2_5x")
+
+        tiers = [
+            (
+                "pro_2x",
+                "TIER 1 — COMPETITIVO PRO (~2x FPS)  |  Performance Mode (ES31) + Low Meshes + 1920x1080 (100% 3D)",
+                "Immagine nitida 1080p nativa, passa da DX12 a Performance Mode, Texture/Ombre/Shading/Effetti su Basso, Motion Blur OFF.",
+            ),
+            (
+                "turbo_2_5x",
+                "TIER 2 — TURBO COMPETITIVO (~2.5x FPS — CONSIGLIATO)  |  Performance Mode + 82% Risoluzione 3D + Engine.ini",
+                "Massimo bilanciamento tra visibilità dei nemici e FPS altissimi: Performance Mode ES31 + 82% 3D Res + Engine.ini Ultra-FPS.",
+            ),
+            (
+                "extreme_3x",
+                "TIER 3 — ESTREMO MASSIMO (~3x FPS)  |  Performance Mode + 1600x900 + 70% Risoluzione 3D + Tutto al Minimo",
+                "Spreme ogni singolo FPS possibile dalla GTX/RTX e CPU: 1600x900, 70% 3D Res, View Distance Bassa, Low Meshes, Engine.ini completo.",
+            ),
+        ]
+        for val, title, desc in tiers:
+            row = ctk.CTkFrame(tier_card, fg_color=BG_CARD_ALT, corner_radius=10)
+            row.pack(fill="x", padx=18, pady=5)
+            ctk.CTkRadioButton(
+                row,
+                text=title,
+                variable=self.var_fn_tier,
+                value=val,
+                font=ctk.CTkFont(size=13, weight="bold"),
+                text_color=ACCENT_AMBER if val == "extreme_3x" else (ACCENT_GREEN if val == "turbo_2_5x" else TEXT_PRIMARY),
+            ).pack(anchor="w", padx=14, pady=(10, 2))
+            ctk.CTkLabel(
+                row,
+                text=desc,
+                font=ctk.CTkFont(size=12),
+                text_color=TEXT_SECONDARY,
+                wraplength=850,
+                justify="left",
+            ).pack(anchor="w", padx=40, pady=(0, 10))
+        ctk.CTkFrame(tier_card, height=8, fg_color="transparent").pack()
+
+        # Extra checkboxes card
+        opt_card = ctk.CTkFrame(
+            page, fg_color=BG_CARD, corner_radius=14, border_width=1, border_color=BORDER_SUBTLE
+        )
+        opt_card.pack(fill="x", padx=26, pady=8)
+        ctk.CTkLabel(
+            opt_card,
+            text="2. Ottimizzazioni Aggiuntive Ultra-FPS",
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color=TEXT_PRIMARY,
+        ).pack(anchor="w", padx=18, pady=(14, 8))
+
+        self.var_fn_engine = ctk.BooleanVar(value=True)
+        self.var_fn_fso = ctk.BooleanVar(value=True)
+        self.var_fn_shaders = ctk.BooleanVar(value=True)
+        self.var_fn_readonly = ctk.BooleanVar(value=True)
+        self.var_fn_suspend_bg = ctk.BooleanVar(value=True)
+
+        ctk.CTkCheckBox(
+            opt_card,
+            text="Applica Engine.ini Ultra-FPS (disattiva Bloom, LensFlare, Fog, DepthOfField, Mouse Smoothing)",
+            variable=self.var_fn_engine,
+        ).pack(anchor="w", padx=18, pady=4)
+        ctk.CTkCheckBox(
+            opt_card,
+            text="Disattiva Ottimizzazioni Schermo Intero + forza GPU Alte Prestazioni su FortniteClient-Win64-Shipping.exe",
+            variable=self.var_fn_fso,
+        ).pack(anchor="w", padx=18, pady=4)
+        ctk.CTkCheckBox(
+            opt_card,
+            text="Pulisci Cache Shader DX12 / DirectX di Fortnite (elimina cali di FPS e stutter)",
+            variable=self.var_fn_shaders,
+        ).pack(anchor="w", padx=18, pady=4)
+        ctk.CTkCheckBox(
+            opt_card,
+            text="Blocca GameUserSettings.ini in Sola Lettura (impedisce a Fortnite di resettare le impostazioni FPS)",
+            variable=self.var_fn_readonly,
+        ).pack(anchor="w", padx=18, pady=4)
+        ctk.CTkCheckBox(
+            opt_card,
+            text="Sospendi anche i processi background inutili (Chrome, NVIDIA Overlay, OneDrive) + libera RAM",
+            variable=self.var_fn_suspend_bg,
+        ).pack(anchor="w", padx=18, pady=(4, 14))
+
+        # Action Buttons
+        act_row = ctk.CTkFrame(page, fg_color="transparent")
+        act_row.pack(fill="x", padx=26, pady=(10, 24))
+
+        self.btn_fn_apply = ctk.CTkButton(
+            act_row,
+            text="APPLICA FORTNITE ULTRA FPS ORA",
+            height=48,
+            corner_radius=10,
+            fg_color=ACCENT_AMBER,
+            hover_color="#e09f00",
+            text_color="#0b0f17",
+            font=ctk.CTkFont(size=15, weight="bold"),
+            command=self._run_apply_fortnite_ultra,
+        )
+        self.btn_fn_apply.pack(side="left", padx=(0, 12))
+
+        ctk.CTkButton(
+            act_row,
+            text="Pulisci Cache Shader Fortnite",
+            height=48,
+            corner_radius=10,
+            fg_color=BG_CARD_ALT,
+            hover_color=BORDER_SUBTLE,
+            text_color=ACCENT_CYAN,
+            font=ctk.CTkFont(size=13, weight="bold"),
+            command=self._run_clear_fn_shaders,
+        ).pack(side="left", padx=(0, 12))
+
+        ctk.CTkButton(
+            act_row,
+            text="Ripristina Config Originale Fortnite",
+            height=48,
+            corner_radius=10,
+            fg_color=ACCENT_RED,
+            hover_color="#d63b3b",
+            text_color="#ffffff",
+            font=ctk.CTkFont(size=13, weight="bold"),
+            command=self._run_restore_fortnite,
+        ).pack(side="left")
+
+        self._refresh_fortnite_state()
+        return page
+
+    def _refresh_fortnite_state(self) -> None:
+        st = inspect_fortnite_state()
+        if not st.found:
+            txt = (
+                "Fortnite GameUserSettings.ini non rilevato sul PC.\n"
+                "Avvia Fortnite almeno una volta e poi clicca 'Aggiorna Stato Fortnite'."
+            )
+            self.lbl_fn_state.configure(text=txt, text_color=ACCENT_AMBER)
+            return
+
+        mode_txt = "PERFORMANCE MODE (ES31 - Ottimale)" if st.es31.lower() == "true" else f"{st.rhi.upper()} (Lento su GTX! Passa a Performance Mode)"
+        ro_txt = "SÌ (Protetto)" if st.read_only else "NO"
+        eng_txt = "ATTIVO" if st.has_engine_boost else "Non applicato"
+        bak_txt = "SALVATO" if st.has_backup else "Verrà creato al primo click"
+        txt = (
+            f"• Rendering Attuale : {mode_txt}\n"
+            f"• Risoluzione       : {st.res_x}x{st.res_y}  |  Risoluzione 3D: {st.res_quality}%  |  V-Sync: {st.vsync}  |  Motion Blur: {st.motion_blur}\n"
+            f"• Qualità (0=Basso, 3=Epico) : Texture={st.textures} | Shading={st.shading} | ViewDistance={st.view_distance} | Ombre={st.shadows}\n"
+            f"• Engine.ini Ultra  : {eng_txt}  |  Sola Lettura: {ro_txt}  |  Backup Originale: {bak_txt}"
+        )
+        self.lbl_fn_state.configure(
+            text=txt,
+            text_color=ACCENT_GREEN if st.es31.lower() == "true" else TEXT_PRIMARY,
+        )
+
+    def _run_apply_fortnite_ultra(self) -> None:
+        self.btn_fn_apply.configure(state="disabled", text="APPLICAZIONE IN CORSO...")
+        tier = self.var_fn_tier.get()
+        use_eng = self.var_fn_engine.get()
+        use_fso = self.var_fn_fso.get()
+        use_sh = self.var_fn_shaders.get()
+        use_ro = self.var_fn_readonly.get()
+        use_bg = self.var_fn_suspend_bg.get()
+        proc_targets = self._get_selected_proc_exes()
+
+        def worker():
+            ok, logs = apply_fortnite_ultra_fps(
+                tier=tier,
+                apply_engine_ini=use_eng,
+                disable_fso_and_gpu=use_fso,
+                clean_shaders=use_sh,
+                lock_readonly=use_ro,
+            )
+            if ok and use_bg:
+                cnt, _, susp_logs = suspend_processes_by_exe(proc_targets)
+                freed, ram_msg = optimize_ram_working_sets()
+                logs.extend(susp_logs)
+                logs.append(ram_msg)
+
+            def done():
+                for line in logs:
+                    self._log(f"[Fortnite Ultra] {line}")
+                self._refresh_fortnite_state()
+                self._refresh_backup_info()
+                self.btn_fn_apply.configure(state="normal", text="APPLICA FORTNITE ULTRA FPS ORA")
+                if ok:
+                    messagebox.showinfo(
+                        "Fortnite Ultra FPS Applicato!",
+                        "Configurazione Ultra-FPS di Fortnite applicata con successo!\n"
+                        "(Chiudi e riapri Fortnite se era già aperto per caricare Performance Mode e Engine.ini.)\n\n"
+                        + "\n".join(f"• {l}" for l in logs[:7]),
+                    )
+                else:
+                    messagebox.showerror("Errore Fortnite", "\n".join(logs))
+
+            if not self._closing:
+                try:
+                    self.after(0, done)
+                except RuntimeError:
+                    pass
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _run_clear_fn_shaders(self) -> None:
+        def worker():
+            _, _, msg = clear_fortnite_shader_cache()
+            def done():
+                self._log(f"[Fortnite Ultra] {msg}")
+                messagebox.showinfo("Cache Shader Fortnite", msg)
+            if not self._closing:
+                try:
+                    self.after(0, done)
+                except RuntimeError:
+                    pass
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _run_restore_fortnite(self) -> None:
+        if not messagebox.askyesno(
+            "Ripristina Fortnite",
+            "Vuoi ripristinare il file GameUserSettings.ini e Engine.ini originali di Fortnite?",
+        ):
+            return
+        ok, msg = restore_fortnite_original()
+        self._log(f"[Fortnite Ultra] {msg}")
+        self._refresh_fortnite_state()
+        if ok:
+            messagebox.showinfo("Fortnite Ripristinato", msg)
+        else:
+            messagebox.showinfo("Ripristino Fortnite", msg)
 
     # ============================================================
     # PAGE 2: PROCESSI & SERVIZI INUTILI (CORE FEATURE)
